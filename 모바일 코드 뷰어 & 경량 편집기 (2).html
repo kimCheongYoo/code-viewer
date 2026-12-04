@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="ko" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>모바일 코드 뷰어 & 경량 편집기</title>
+
+  <!-- PWA & 모바일 웹앱 환경 설정 (홈 화면에 추가 시 앱처럼 독립 구동) -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CodeViewer">
+  <meta name="theme-color" content="#0e1117">
+  
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%200%20100%20100%22><rect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%230e1117%22/><path d=%22M32 35 L15 50 L32 65 M68 35 L85 50 L68 65 M58 28 L42 72%22 stroke=%22%2338bdf8%22 stroke-width=%228%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 fill=%22none%22/></svg>">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%200%20100%20100%22><rect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%230e1117%22/><path d=%22M32 35 L15 50 L32 65 M68 35 L85 50 L68 65 M58 28 L42 72%22 stroke=%22%2338bdf8%22 stroke-width=%228%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 fill=%22none%22/></svg>">
+
+  <!-- 인라인 Web App Manifest -->
+  <link rel="manifest" href="data:application/manifest+json;utf-8,%7B%22name%22%3A%22%EB%AA%A8%EB%B0%94%EC%9D%BC%20%EC%BD%94%EB%93%9C%20%EB%B7%B0%EC%96%B4%22%2C%22short_name%22%3A%22CodeViewer%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230e1117%22%2C%22theme_color%22%3A%22%230e1117%22%7D">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Marked.js for Markdown Rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <!-- PrismJS for Syntax Highlighting (경량 다크 테마) -->
+  <link href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-javascript.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-css.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-markdown.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            app: {
+              bg: '#0e1117',
+              panel: '#161b22',
+              border: '#30363d',
+              accent: '#38bdf8',
+              accentHover: '#0ea5e9',
+              lineNo: '#64748b',
+              cursorGlow: '#0284c7'
+            }
+          },
+          fontFamily: {
+            mono: ['JetBrains Mono', 'Fira Code', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* 모바일 전체 화면 및 오버스프롤 바운스 방지 */
+    html, body {
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: pan-x pan-y;
+      height: 100%;
+      width: 100%;
+    }
+
+    /* 모바일 스크롤바 커스텀 */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0e1117;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    
+    /* 검색 하이라이트 스타일 */
+    mark.search-highlight {
+      background-color: #eab308;
+      color: #000;
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+    mark.search-highlight.active {
+      background-color: #f97316;
+      color: #fff;
+      outline: 2px solid #fdba74;
+    }
+
+    /* 뷰어 줄 번호와 본문 동기화 */
+    .line-row {
+      display: flex;
+      align-items: flex-start;
+      min-height: 1.375rem;
+      line-height: 1.375rem;
+    }
+    .line-row:hover {
+      background-color: rgba(56, 189, 248, 0.05);
+    }
+    .line-num-btn {
+      user-select: none;
+      -webkit-user-select: none;
+      flex-shrink: 0;
+      width: 2.25rem;
+      text-align: right;
+      padding-right: 0.35rem;
+      color: #64748b;
+      font-size: 0.72rem;
+      cursor: pointer;
+      border-right: 1px solid #1e293b;
+      background-color: #0b0e14;
+      transition: color 0.15s, background-color 0.15s;
+    }
+    .line-num-btn:active {
+      color: #38bdf8;
+      background-color: rgba(56, 189, 248, 0.18);
+    }
+    .line-content {
+      flex: 1;
+      padding-left: 0.4rem;
+      padding-right: 0.25rem;
+      min-width: 0;
+    }
+
+    /* 자동 줄바꿈 토글 클래스 */
+    .wrap-on .line-content {
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .wrap-off .line-content {
+      white-space: pre;
+      word-break: normal;
+    }
+
+    /* 마크다운 렌더링 스타일 (모바일 친화) */
+    .markdown-body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+    .markdown-body h1 { font-size: 1.35rem; font-weight: 700; margin: 0.8rem 0 0.4rem; border-bottom: 1px solid #334155; padding-bottom: 0.2rem; color: #38bdf8; }
+    .markdown-body h2 { font-size: 1.2rem; font-weight: 600; margin: 0.7rem 0 0.35rem; border-bottom: 1px solid #1e293b; padding-bottom: 0.15rem; color: #7dd3fc; }
+    .markdown-body h3 { font-size: 1.05rem; font-weight: 600; margin: 0.6rem 0 0.3rem; }
+    .markdown-body p { margin-bottom: 0.6rem; }
+    .markdown-body ul { list-style-type: disc; padding-left: 1.2rem; margin-bottom: 0.6rem; }
+    .markdown-body ol { list-style-type: decimal; padding-left: 1.2rem; margin-bottom: 0.6rem; }
+    .markdown-body li { margin-bottom: 0.2rem; }
+    .markdown-body blockquote { border-left: 3px solid #38bdf8; padding-left: 0.7rem; color: #94a3b8; margin: 0.5rem 0; background: rgba(56, 189, 248, 0.05); border-radius: 0 4px 4px 0; }
+    .markdown-body code { font-family: 'JetBrains Mono', monospace; background: #1e293b; color: #f472b6; padding: 0.1rem 0.3rem; border-radius: 3px; font-size: 0.85em; }
+    .markdown-body pre { background: #0b0e14; border: 1px solid #334155; padding: 0.5rem; border-radius: 6px; overflow-x: auto; margin: 0.5rem 0; }
+    .markdown-body pre code { background: transparent; color: #e2e8f0; padding: 0; font-size: 0.85em; }
+    .markdown-body a { color: #38bdf8; text-decoration: underline; }
+    .markdown-body table { width: 100%; border-collapse: collapse; margin-bottom: 0.6rem; font-size: 0.85em; }
+    .markdown-body th, .markdown-body td { border: 1px solid #334155; padding: 0.3rem 0.5rem; }
+    .markdown-body th { background: #1e293b; }
+    .markdown-body hr { border: none; border-top: 1px solid #334155; margin: 0.8rem 0; }
+
+    /* 다중 탭 스타일 */
+    .tab-item {
+      max-width: 130px;
+      transition: all 0.15s ease;
+    }
+    .tab-item.active {
+      background-color: #0e1117;
+      border-bottom: 2px solid #38bdf8;
+      color: #38bdf8;
+    }
+    .tab-item:not(.active) {
+      background-color: #161b22;
+      color: #94a3b8;
+    }
+
+    /* 편집 모드 줄 번호 거터 */
+    #editGutter {
+      width: 2.25rem;
+      flex-shrink: 0;
+      background-color: #0b0e14;
+      border-right: 1px solid #1e293b;
+      color: #64748b;
+      font-size: 0.72rem;
+      text-align: right;
+      padding-right: 0.35rem;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+    }
+    #editGutter .edit-gutter-num {
+      display: block;
+      height: 1.375rem;
+      line-height: 1.375rem;
+    }
+    #codeTextarea {
+      line-height: 1.375rem;
+      tab-size: 2;
+    }
+
+    .safe-top {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+  </style>
+</head>
+<body class="bg-app-bg text-slate-200 h-full flex flex-col font-mono select-none antialiased overflow-hidden safe-top">
+
+  <!-- 1. 상단 다중 탭(Tab) 관리 바 -->
+  <div id="tabBar" class="bg-slate-950 border-b border-app-border flex items-center overflow-x-auto no-scrollbar shrink-0 h-8 px-1 gap-1"></div>
+
+  <!-- 2. 제어 툴바 (전체화면 버튼 추가) -->
+  <nav id="mainNav" class="bg-slate-900 border-b border-app-border px-2 py-1 flex items-center justify-between gap-1 z-20 shrink-0 overflow-x-auto transition-colors">
+    <!-- 좌측: 새 글 & 파일 열기 -->
+    <div class="flex items-center gap-1 shrink-0">
+      <button id="btnNewFile" class="bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 border border-app-border rounded p-1.5 flex items-center justify-center transition" title="새 파일 만들기">
+        <i data-lucide="file-plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+      </button>
+
+      <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 border border-app-border rounded p-1.5 flex items-center justify-center transition" title="파일 열기">
+        <i data-lucide="folder-open" class="w-3.5 h-3.5 text-sky-400"></i>
+        <input id="fileInput" type="file" class="hidden" accept="*/*" />
+      </label>
+    </div>
+
+    <!-- 우측: 폰트, 마크다운 뷰, 줄바꿈, 전체화면 토글, 전체복사, 수정 모드 -->
+    <div class="flex items-center gap-1 shrink-0">
+      <!-- 폰트 축소/확대 -->
+      <div class="flex items-center bg-slate-800/80 border border-slate-700 rounded overflow-hidden">
+        <button id="btnFontDec" class="px-1.5 py-1 text-[10px] text-slate-300 hover:bg-slate-700 active:bg-slate-600">A-</button>
+        <span id="fontSizeDisplay" class="text-[9px] text-slate-400 px-1 border-x border-slate-700 select-none">13</span>
+        <button id="btnFontInc" class="px-1.5 py-1 text-[10px] text-slate-300 hover:bg-slate-700 active:bg-slate-600">A+</button>
+      </div>
+
+      <!-- 마크다운 렌더링 뷰 토글 버튼 -->
+      <button id="btnToggleMdRender" class="hidden bg-sky-950 hover:bg-sky-900 border border-sky-600/50 p-1.5 rounded text-sky-300 items-center justify-center transition" title="마크다운 미리보기/원문 전환">
+        <i id="mdRenderIcon" data-lucide="eye" class="w-3.5 h-3.5"></i>
+      </button>
+
+      <!-- 줄바꿈 토글 아이콘 -->
+      <button id="btnToggleWrap" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 p-1.5 rounded text-slate-300 flex items-center justify-center" title="줄바꿈 토글">
+        <i data-lucide="wrap-text" class="w-3.5 h-3.5 text-sky-400"></i>
+      </button>
+
+      <!-- 원터치 전체화면 (크롬 주소창 숨김 토글) -->
+      <button id="btnToggleFullscreen" class="bg-slate-800 hover:bg-slate-700 active:bg-slate-600 border border-slate-700 p-1.5 rounded text-amber-300 flex items-center justify-center" title="주소창 숨기기 (전체 화면)">
+        <i id="fullscreenIcon" data-lucide="maximize" class="w-3.5 h-3.5"></i>
+      </button>
+
+      <!-- 전체 복사 -->
+      <button id="btnCopyAll" class="bg-slate-800 hover:bg-slate-700 active:bg-sky-950 text-slate-200 border border-app-border p-1.5 rounded transition flex items-center justify-center" title="전체 복사">
+        <i data-lucide="copy" class="w-3.5 h-3.5 text-emerald-400"></i>
+      </button>
+
+      <!-- 모드 토글 (수정 / 완료) -->
+      <button id="btnToggleMode" class="bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/40 p-1.5 rounded transition flex items-center justify-center shrink-0" title="수정/완료 모드 전환">
+        <i id="modeIcon" data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 3. 슬림 검색 바 & 줄 번호 바로가기(Go to Line) -->
+  <section class="bg-slate-900/70 border-b border-app-border px-2 py-1 flex items-center justify-between gap-1 shrink-0 z-10">
+    <div class="flex items-center gap-1 flex-1 min-w-0">
+      <input id="searchInput" type="text" placeholder="단어 찾기..." class="bg-transparent text-[11px] text-slate-100 placeholder-slate-500 outline-none w-full font-sans" />
+      <span id="searchCount" class="text-[9px] text-slate-400 font-mono hidden shrink-0">0/0</span>
+      <button id="btnPrevMatch" class="text-slate-400 hover:text-white p-0.5 rounded" title="이전">
+        <i data-lucide="chevron-up" class="w-3 h-3"></i>
+      </button>
+      <button id="btnNextMatch" class="text-slate-400 hover:text-white p-0.5 rounded" title="다음">
+        <i data-lucide="chevron-down" class="w-3 h-3"></i>
+      </button>
+    </div>
+    <!-- 줄 이동 점프 버튼 (#) -->
+    <button id="btnGotoLine" class="text-[10px] font-mono text-sky-400 bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded hover:bg-slate-700 active:bg-slate-600 shrink-0 ml-1" title="줄 번호로 이동">
+      #이동
+    </button>
+  </section>
+
+  <!-- 메인 본문 컨테이너 -->
+  <main class="flex-1 relative overflow-hidden flex flex-col min-h-0 bg-app-bg">
+    <!-- 읽기 모드 뷰어 -->
+    <div id="readViewer" class="flex-1 overflow-auto wrap-on text-slate-200">
+      <div id="codeLinesContainer" class="py-1"></div>
+    </div>
+
+    <!-- 편집 모드 뷰어 -->
+    <div id="editViewer" class="flex-1 hidden overflow-hidden flex">
+      <div id="editGutter" class="py-1"></div>
+      <textarea id="codeTextarea" spellcheck="false" class="flex-1 bg-transparent text-slate-100 p-1 font-mono text-xs outline-none resize-none whitespace-pre-wrap overflow-auto border-none"></textarea>
+    </div>
+
+    <!-- 마크다운 렌더링 뷰어 -->
+    <div id="mdViewer" class="flex-1 overflow-auto p-4 hidden markdown-body bg-slate-950">
+      <article id="mdContent"></article>
+    </div>
+  </main>
+
+  <!-- 4. 하단 미니멀 툴바 -->
+  <footer class="bg-app-panel border-t border-app-border px-2 py-1.5 flex flex-col gap-1.5 z-20 shrink-0 safe-bottom">
+    <!-- 특수기호 퀵 바 -->
+    <div id="quickSymbolBar" class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 text-slate-300">
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[10px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym="  ">Tab</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym="'">'</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym='"'>"</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym=";">;</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym="=">=</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym="()">()</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym="{}">{}</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym="[]">[]</button>
+      <button class="sym-chip bg-slate-800 hover:bg-slate-700 text-[11px] font-mono px-2 py-0.5 rounded border border-slate-700 shrink-0" data-sym="`">`</button>
+    </div>
+
+    <!-- 하단 제어 바 -->
+    <div class="flex items-center justify-between gap-1">
+      <div class="flex items-center bg-slate-800 border border-slate-700 rounded-lg shrink-0">
+        <button id="btnUndo" class="p-2 hover:bg-slate-700 active:bg-slate-600 text-slate-300 disabled:opacity-30 disabled:pointer-events-none transition" title="실행 취소 (Undo)">
+          <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+        </button>
+        <div class="w-[1px] h-3.5 bg-slate-700"></div>
+        <button id="btnRedo" class="p-2 hover:bg-slate-700 active:bg-slate-600 text-slate-300 disabled:opacity-30 disabled:pointer-events-none transition" title="다시 실행 (Redo)">
+          <i data-lucide="redo-2" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <button id="btnQuickPaste" class="p-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-lg shadow transition active:scale-95 shrink-0 flex items-center justify-center" title="클립보드 바로 붙여넣기">
+        <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+      </button>
+
+      <div class="flex items-center bg-slate-800 border border-slate-700 rounded-lg shrink-0 text-slate-300">
+        <button id="btnCursorHome" class="px-1.5 py-1.5 text-[10px] font-bold tracking-tighter hover:bg-slate-700 active:bg-slate-600 transition" title="줄 시작으로">
+          H
+        </button>
+        <div class="w-[1px] h-3.5 bg-slate-700"></div>
+        <button id="btnCursorLeft" class="p-1.5 hover:bg-slate-700 active:bg-slate-600 transition" title="커서 왼쪽">
+          <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+        </button>
+        <div class="w-[1px] h-3.5 bg-slate-700"></div>
+        <button id="btnCursorRight" class="p-1.5 hover:bg-slate-700 active:bg-slate-600 transition" title="커서 오른쪽">
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+        <div class="w-[1px] h-3.5 bg-slate-700"></div>
+        <button id="btnCursorEnd" class="px-1.5 py-1.5 text-[10px] font-bold tracking-tighter hover:bg-slate-700 active:bg-slate-600 transition" title="줄 끝으로">
+          E
+        </button>
+      </div>
+
+      <div class="flex items-center bg-sky-600 rounded-lg shrink-0 shadow overflow-hidden">
+        <button id="btnDownload" class="p-2 hover:bg-sky-500 active:bg-sky-700 text-white transition active:scale-95" title="저장">
+          <i data-lucide="save" class="w-3.5 h-3.5"></i>
+        </button>
+        <div class="w-[1px] h-3.5 bg-sky-500"></div>
+        <button id="btnSaveAs" class="p-2 hover:bg-sky-500 active:bg-sky-700 text-sky-100 transition" title="다른 이름으로 저장">
+          <i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 줄 이동 모달 -->
+  <div id="gotoModal" class="fixed inset-0 bg-black/70 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 w-full max-w-xs shadow-2xl space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 class="text-xs font-semibold text-sky-400">줄 번호로 이동</h3>
+        <button id="btnGotoModalClose" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div>
+        <label class="block text-[10px] text-slate-400 mb-1">이동할 줄 번호 (1 ~ <span id="gotoMaxLine">1</span>)</label>
+        <input id="gotoLineInput" type="number" min="1" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-sky-300 font-mono focus:border-sky-500 outline-none" placeholder="예: 168" />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="btnGotoCancel" class="px-2.5 py-1 text-xs text-slate-400 hover:text-slate-200 bg-slate-800 rounded">취소</button>
+        <button id="btnGotoConfirm" class="px-3 py-1 text-xs text-white bg-sky-600 hover:bg-sky-500 rounded font-medium shadow">이동</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 새 파일 / 다른 이름으로 저장 모달 -->
+  <div id="fileModal" class="fixed inset-0 bg-black/70 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 w-full max-w-xs shadow-2xl space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 id="modalTitle" class="text-xs font-semibold text-slate-200">새 파일 생성</h3>
+        <button id="btnModalClose" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div>
+        <label class="block text-[10px] text-slate-400 mb-1">파일명 (확장자 포함)</label>
+        <input id="modalFileNameInput" type="text" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-sky-300 font-mono focus:border-sky-500 outline-none" placeholder="memo.txt, script.js, note.md" />
+      </div>
+      <div class="flex items-center gap-1 overflow-x-auto py-0.5 text-[10px]">
+        <button type="button" class="ext-chip bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded border border-slate-700 shrink-0" data-ext=".md">.md</button>
+        <button type="button" class="ext-chip bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded border border-slate-700 shrink-0" data-ext=".txt">.txt</button>
+        <button type="button" class="ext-chip bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded border border-slate-700 shrink-0" data-ext=".js">.js</button>
+        <button type="button" class="ext-chip bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded border border-slate-700 shrink-0" data-ext=".json">.json</button>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="btnModalCancel" class="px-2.5 py-1 text-xs text-slate-400 hover:text-slate-200 bg-slate-800 rounded">취소</button>
+        <button id="btnModalConfirm" class="px-3 py-1 text-xs text-white bg-sky-600 hover:bg-sky-500 rounded font-medium shadow">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 간편 붙여넣기 모달 -->
+  <div id="pasteModal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 w-full max-w-xs shadow-2xl space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h3 class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+          <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+          <span>간편 붙여넣기</span>
+        </h3>
+        <button id="btnPasteModalClose" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-[11px] text-slate-400">
+        아래 상자를 탭하고 키보드의 <strong class="text-sky-300">[붙여넣기]</strong>를 누르세요.
+      </p>
+      <div>
+        <textarea id="pasteModalInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded p-2 text-xs text-slate-100 font-mono focus:border-emerald-500 outline-none resize-none" placeholder="여기에 길게 눌러 붙여넣기..."></textarea>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="btnPasteModalCancel" class="px-2.5 py-1 text-xs text-slate-400 hover:text-slate-200 bg-slate-800 rounded">취소</button>
+        <button id="btnPasteModalInsert" class="px-3 py-1 text-xs text-white bg-emerald-600 hover:bg-emerald-500 rounded font-medium shadow">본문에 삽입</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 bg-slate-900 border border-sky-500 text-sky-200 text-xs px-4 py-2.5 rounded-xl shadow-2xl transition-all duration-300 opacity-0 pointer-events-none z-50 flex items-center gap-2">
+    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toastMessage">복사되었습니다.</span>
+  </div>
+
+  <!-- 인라인 자바스크립트 -->
+  <script>
+    const DEFAULT_FILENAME = "README.md";
+    const DEFAULT_CODE = `# 모바일 뷰어 & 경량 편집기
+
+빠르게 텍스트를 읽고 한두 글자를 수정하는 모바일 최적화 도구입니다.
+
+### 💡 주요 기능
+- **줄 번호 원터치**: 왼쪽 줄 번호를 탭하면 그 줄 전체가 복사됩니다.
+- **원터치 붙여넣기**: 하단 붙여넣기 버튼으로 클립보드 내용을 즉시 삽입합니다.
+- **다중 탭 지원**: 상단 탭 바로 여러 파일을 동시에 열고 전환할 수 있습니다.
+- **특수기호 퀵 바**: Tab, 따옴표, 괄호, 세미콜론 등을 터치 한 번으로 입력합니다.
+- **#이동**: 원하는 줄 번호로 즉각 점프할 수 있습니다.
+- **전체 화면 토글**: 상단 모서리 아이콘으로 주소창을 숨기고 앱 화면을 넓힙니다.
+
+### 📋 빠른 설정표
+| 항목 | 상태 | 설명 |
+| :--- | :--- | :--- |
+| 자동 줄바꿈 | ON | 작은 화면에 맞춰 자동 정렬 |
+| 읽기 모드 | 기본 | 터치 실수 방지 |
+
+> **Tip:** 상단의 **[수정]** 버튼을 누르면 즉시 내용을 고칠 수 있습니다.`;
+
+    const STORAGE_KEY = 'm_code_viewer_files_v1';
+
+    function loadSavedFiles() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn("LocalStorage 로드 실패", e);
+      }
+      return [
+        {
+          id: 'tab_' + Date.now(),
+          name: DEFAULT_FILENAME,
+          content: DEFAULT_CODE,
+          undoStack: [DEFAULT_CODE],
+          redoStack: []
+        }
+      ];
+    }
+
+    let openFiles = loadSavedFiles();
+    let activeFileId = openFiles[0].id;
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(openFiles));
+      } catch (e) {
+        console.warn("LocalStorage 저장 실패", e);
+      }
+    }
+
+    function getActiveFile() {
+      return openFiles.find(f => f.id === activeFileId) || openFiles[0];
+    }
+
+    let isEditMode = false;
+    let isWrapOn = true;
+    let isMdRendered = false;
+    let currentFontSize = 13;
+    let searchResults = [];
+    let currentSearchIdx = -1;
+
+    let isHistoryAction = false;
+    let historyDebounceTimer = null;
+
+    // DOM 참조
+    const mainNav = document.getElementById('mainNav');
+    const tabBar = document.getElementById('tabBar');
+    const fileInput = document.getElementById('fileInput');
+    const btnCopyAll = document.getElementById('btnCopyAll');
+    const btnToggleMode = document.getElementById('btnToggleMode');
+    const modeIcon = document.getElementById('modeIcon');
+    const btnToggleMdRender = document.getElementById('btnToggleMdRender');
+    const mdRenderIcon = document.getElementById('mdRenderIcon');
+    const mdViewer = document.getElementById('mdViewer');
+    const mdContent = document.getElementById('mdContent');
+    const searchInput = document.getElementById('searchInput');
+    const searchCount = document.getElementById('searchCount');
+    const btnPrevMatch = document.getElementById('btnPrevMatch');
+    const btnNextMatch = document.getElementById('btnNextMatch');
+    const btnGotoLine = document.getElementById('btnGotoLine');
+    const btnFontDec = document.getElementById('btnFontDec');
+    const btnFontInc = document.getElementById('btnFontInc');
+    const fontSizeDisplay = document.getElementById('fontSizeDisplay');
+    const btnToggleWrap = document.getElementById('btnToggleWrap');
+    const btnToggleFullscreen = document.getElementById('btnToggleFullscreen');
+    const fullscreenIcon = document.getElementById('fullscreenIcon');
+    const readViewer = document.getElementById('readViewer');
+    const editViewer = document.getElementById('editViewer');
+    const editGutter = document.getElementById('editGutter');
+    const codeLinesContainer = document.getElementById('codeLinesContainer');
+    const codeTextarea = document.getElementById('codeTextarea');
+    const btnQuickPaste = document.getElementById('btnQuickPaste');
+    const btnCursorHome = document.getElementById('btnCursorHome');
+    const btnCursorLeft = document.getElementById('btnCursorLeft');
+    const btnCursorRight = document.getElementById('btnCursorRight');
+    const btnCursorEnd = document.getElementById('btnCursorEnd');
+    const btnDownload = document.getElementById('btnDownload');
+    const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toastMessage');
+    const btnUndo = document.getElementById('btnUndo');
+    const btnRedo = document.getElementById('btnRedo');
+
+    const gotoModal = document.getElementById('gotoModal');
+    const gotoMaxLine = document.getElementById('gotoMaxLine');
+    const gotoLineInput = document.getElementById('gotoLineInput');
+    const btnGotoModalClose = document.getElementById('btnGotoModalClose');
+    const btnGotoCancel = document.getElementById('btnGotoCancel');
+    const btnGotoConfirm = document.getElementById('btnGotoConfirm');
+
+    function updateUndoRedoButtons() {
+      const file = getActiveFile();
+      btnUndo.disabled = file.undoStack.length <= 1;
+      btnRedo.disabled = file.redoStack.length === 0;
+    }
+
+    function recordHistory(text) {
+      if (isHistoryAction) return;
+      const file = getActiveFile();
+      if (file.undoStack.length > 0 && file.undoStack[file.undoStack.length - 1] === text) return;
+      file.undoStack.push(text);
+      if (file.undoStack.length > 50) file.undoStack.shift();
+      file.redoStack = [];
+      updateUndoRedoButtons();
+      saveToStorage();
+    }
+
+    // 전체화면 토글 로직 (크롬 주소창 숨김)
+    btnToggleFullscreen.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+          } else if (document.documentElement.webkitRequestFullscreen) {
+            await document.documentElement.webkitRequestFullscreen();
+          }
+          fullscreenIcon.setAttribute('data-lucide', 'minimize');
+          showToast("전체 화면 모드 활성화");
+        } else {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            await document.webkitExitFullscreen();
+          }
+          fullscreenIcon.setAttribute('data-lucide', 'maximize');
+          showToast("전체 화면 해제");
+        }
+      } catch (err) {
+        showToast("브라우저에서 전체 화면을 지원하지 않습니다.");
+      }
+      lucide.createIcons();
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFull = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      fullscreenIcon.setAttribute('data-lucide', isFull ? 'minimize' : 'maximize');
+      lucide.createIcons();
+    });
+
+    // 다중 탭 바 렌더링
+    function renderTabs() {
+      let html = '';
+      openFiles.forEach(f => {
+        const isActive = f.id === activeFileId;
+        html += `
+          <div class="tab-item ${isActive ? 'active' : ''} flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-t border-t border-x border-slate-700/60 cursor-pointer shrink-0" data-id="${f.id}">
+            <span class="truncate tracking-tight max-w-[85px]">${f.name}</span>
+            ${openFiles.length > 1 ? `<button class="btn-close-tab text-slate-500 hover:text-red-400 p-0.5 rounded" data-id="${f.id}"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
+          </div>
+        `;
+      });
+      tabBar.innerHTML = html;
+      lucide.createIcons();
+
+      document.querySelectorAll('.tab-item').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-close-tab')) return;
+          const id = el.getAttribute('data-id');
+          switchTab(id);
+        });
+      });
+
+      document.querySelectorAll('.btn-close-tab').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute('data-id');
+          closeTab(id);
+        });
+      });
+    }
+
+    function switchTab(id) {
+      if (isEditMode) {
+        getActiveFile().content = codeTextarea.value;
+      }
+      activeFileId = id;
+      const file = getActiveFile();
+      codeTextarea.value = file.content;
+      
+      const isMd = file.name.toLowerCase().endsWith('.md') || file.name.toLowerCase().endsWith('.markdown');
+      if (isMd && !isEditMode) {
+        toggleMarkdownView(true);
+      } else {
+        if (isMdRendered) toggleMarkdownView(false);
+        renderViewer();
+      }
+      renderTabs();
+      updateMeta();
+      updateUndoRedoButtons();
+      saveToStorage();
+    }
+
+    function closeTab(id) {
+      if (openFiles.length <= 1) return;
+      const idx = openFiles.findIndex(f => f.id === id);
+      openFiles = openFiles.filter(f => f.id !== id);
+      if (activeFileId === id) {
+        const nextActive = openFiles[Math.max(0, idx - 1)];
+        activeFileId = nextActive.id;
+      }
+      switchTab(activeFileId);
+    }
+
+    function detectPrismLang(filename) {
+      const ext = filename.split('.').pop().toLowerCase();
+      if (['js', 'jsx', 'ts', 'tsx'].includes(ext)) return 'javascript';
+      if (['html', 'htm', 'xml', 'svg'].includes(ext)) return 'markup';
+      if (['css', 'scss', 'less'].includes(ext)) return 'css';
+      if (['json'].includes(ext)) return 'json';
+      if (['py'].includes(ext)) return 'python';
+      if (['md', 'markdown'].includes(ext)) return 'markdown';
+      return null;
+    }
+
+    const btnNewFile = document.getElementById('btnNewFile');
+    const btnSaveAs = document.getElementById('btnSaveAs');
+    const fileModal = document.getElementById('fileModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalFileNameInput = document.getElementById('modalFileNameInput');
+    const btnModalClose = document.getElementById('btnModalClose');
+    const btnModalCancel = document.getElementById('btnModalCancel');
+    const btnModalConfirm = document.getElementById('btnModalConfirm');
+    let modalMode = 'new';
+
+    const pasteModal = document.getElementById('pasteModal');
+    const pasteModalInput = document.getElementById('pasteModalInput');
+    const btnPasteModalClose = document.getElementById('btnPasteModalClose');
+    const btnPasteModalCancel = document.getElementById('btnPasteModalCancel');
+    const btnPasteModalInsert = document.getElementById('btnPasteModalInsert');
+
+    function openPasteModal() {
+      pasteModalInput.value = '';
+      pasteModal.classList.remove('hidden');
+      pasteModal.classList.add('flex');
+      setTimeout(() => pasteModalInput.focus(), 50);
+    }
+
+    function closePasteModal() {
+      pasteModal.classList.add('hidden');
+      pasteModal.classList.remove('flex');
+    }
+
+    function insertTextToEditor(clipText) {
+      if (!clipText) return;
+      if (!isEditMode) setMode(true);
+      const start = codeTextarea.selectionStart;
+      const end = codeTextarea.selectionEnd;
+      const text = codeTextarea.value;
+      codeTextarea.value = text.substring(0, start) + clipText + text.substring(end);
+      const newCursorPos = start + clipText.length;
+      codeTextarea.setSelectionRange(newCursorPos, newCursorPos);
+      codeTextarea.focus();
+      updateEditGutter();
+      recordHistory(codeTextarea.value);
+      showToast("내용이 삽입되었습니다!");
+    }
+
+    btnPasteModalInsert.addEventListener('click', () => {
+      const val = pasteModalInput.value;
+      if (!val) {
+        showToast("붙여넣은 내용이 없습니다.");
+        return;
+      }
+      insertTextToEditor(val);
+      closePasteModal();
+    });
+
+    btnPasteModalClose.addEventListener('click', closePasteModal);
+    btnPasteModalCancel.addEventListener('click', closePasteModal);
+
+    function openModal(mode) {
+      modalMode = mode;
+      const file = getActiveFile();
+      if (mode === 'new') {
+        modalTitle.textContent = "새 글 / 새 파일 만들기";
+        modalFileNameInput.value = "untitled.md";
+      } else if (mode === 'rename') {
+        modalTitle.textContent = "파일명 변경";
+        modalFileNameInput.value = file.name;
+      } else if (mode === 'saveAs') {
+        modalTitle.textContent = "다른 이름으로 저장";
+        modalFileNameInput.value = file.name;
+      }
+      fileModal.classList.remove('hidden');
+      fileModal.classList.add('flex');
+      setTimeout(() => {
+        modalFileNameInput.focus();
+        modalFileNameInput.select();
+      }, 50);
+    }
+
+    function closeModal() {
+      fileModal.classList.add('hidden');
+      fileModal.classList.remove('flex');
+    }
+
+    btnModalConfirm.addEventListener('click', () => {
+      const inputName = modalFileNameInput.value.trim();
+      if (!inputName) {
+        showToast("파일명을 입력해주세요.");
+        return;
+      }
+
+      if (modalMode === 'new') {
+        const newFile = {
+          id: 'tab_' + Date.now(),
+          name: inputName,
+          content: "",
+          undoStack: [""],
+          redoStack: []
+        };
+        openFiles.push(newFile);
+        activeFileId = newFile.id;
+        codeTextarea.value = "";
+        renderTabs();
+        updateMeta();
+        updateUndoRedoButtons();
+        setMode(true);
+        saveToStorage();
+        showToast(`새 파일 '${inputName}' 생성 완료!`);
+      } else if (modalMode === 'rename') {
+        const file = getActiveFile();
+        file.name = inputName;
+        renderTabs();
+        updateMeta();
+        saveToStorage();
+        showToast(`파일명이 '${inputName}'(으)로 변경되었습니다.`);
+      } else if (modalMode === 'saveAs') {
+        const file = getActiveFile();
+        file.name = inputName;
+        renderTabs();
+        updateMeta();
+        saveToStorage();
+        executeDownload();
+      }
+      closeModal();
+    });
+
+    btnModalClose.addEventListener('click', closeModal);
+    btnModalCancel.addEventListener('click', closeModal);
+    modalFileNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') btnModalConfirm.click();
+      if (e.key === 'Escape') closeModal();
+    });
+
+    document.querySelectorAll('.ext-chip').forEach(chip => {
+      chip.addEventListener('click', (e) => {
+        const ext = e.currentTarget.getAttribute('data-ext');
+        let base = modalFileNameInput.value.trim() || 'untitled';
+        const dotIdx = base.lastIndexOf('.');
+        if (dotIdx !== -1) base = base.substring(0, dotIdx);
+        modalFileNameInput.value = base + ext;
+      });
+    });
+
+    btnNewFile.addEventListener('click', () => openModal('new'));
+    btnSaveAs.addEventListener('click', () => openModal('saveAs'));
+
+    document.querySelectorAll('.sym-chip').forEach(chip => {
+      chip.addEventListener('click', (e) => {
+        const sym = e.currentTarget.getAttribute('data-sym');
+        insertTextToEditor(sym);
+      });
+    });
+
+    btnGotoLine.addEventListener('click', () => {
+      const file = getActiveFile();
+      const text = isEditMode ? codeTextarea.value : file.content;
+      const totalLines = text.split('\n').length;
+      gotoMaxLine.textContent = totalLines;
+      gotoLineInput.value = '';
+      gotoLineInput.max = totalLines;
+      gotoModal.classList.remove('hidden');
+      gotoModal.classList.add('flex');
+      setTimeout(() => gotoLineInput.focus(), 50);
+    });
+
+    function closeGotoModal() {
+      gotoModal.classList.add('hidden');
+      gotoModal.classList.remove('flex');
+    }
+
+    btnGotoModalClose.addEventListener('click', closeGotoModal);
+    btnGotoCancel.addEventListener('click', closeGotoModal);
+
+    btnGotoConfirm.addEventListener('click', () => {
+      const lineNum = parseInt(gotoLineInput.value, 10);
+      if (!lineNum || lineNum < 1) {
+        showToast("유효한 줄 번호를 입력하세요.");
+        return;
+      }
+      jumpToLine(lineNum);
+      closeGotoModal();
+    });
+
+    gotoLineInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') btnGotoConfirm.click();
+      if (e.key === 'Escape') closeGotoModal();
+    });
+
+    function jumpToLine(lineNum) {
+      const file = getActiveFile();
+      const lines = (isEditMode ? codeTextarea.value : file.content).split('\n');
+      const targetLine = Math.min(Math.max(1, lineNum), lines.length);
+
+      if (isEditMode) {
+        let pos = 0;
+        for (let i = 0; i < targetLine - 1; i++) {
+          pos += lines[i].length + 1;
+        }
+        codeTextarea.setSelectionRange(pos, pos);
+        const estLineHeight = Math.round(currentFontSize * 1.45) || 19;
+        codeTextarea.scrollTop = (targetLine - 1) * estLineHeight;
+        editGutter.scrollTop = codeTextarea.scrollTop;
+        codeTextarea.focus();
+      } else {
+        const row = document.getElementById(`line-${targetLine}`);
+        if (row) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          row.classList.add('bg-sky-500/30');
+          setTimeout(() => row.classList.remove('bg-sky-500/30'), 800);
+        }
+      }
+      showToast(`${targetLine}번 줄로 이동했습니다.`);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastMessage.textContent = msg;
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
+      }, 2200);
+    }
+
+    async function copyToClipboard(text, successMsg) {
+      if (!text) {
+        showToast("복사할 내용이 없습니다.");
+        return;
+      }
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const tempArea = document.createElement('textarea');
+          tempArea.value = text;
+          tempArea.style.position = 'fixed';
+          tempArea.style.opacity = '0';
+          document.body.appendChild(tempArea);
+          tempArea.select();
+          document.execCommand('copy');
+          document.body.removeChild(tempArea);
+        }
+        showToast(successMsg || "클립보드에 복사되었습니다!");
+      } catch (err) {
+        showToast("복사 실패. 브라우저 권한을 확인해주세요.");
+      }
+    }
+
+    function updateMeta() {
+      const file = getActiveFile();
+      const isMd = file.name.toLowerCase().endsWith('.md') || file.name.toLowerCase().endsWith('.markdown');
+      if (isMd) {
+        btnToggleMdRender.classList.remove('hidden');
+        btnToggleMdRender.classList.add('flex');
+      } else {
+        btnToggleMdRender.classList.add('hidden');
+        btnToggleMdRender.classList.remove('flex');
+        if (isMdRendered) toggleMarkdownView(false);
+      }
+    }
+
+    function toggleMarkdownView(forceState) {
+      isMdRendered = forceState !== undefined ? forceState : !isMdRendered;
+      const file = getActiveFile();
+
+      if (isMdRendered) {
+        if (isEditMode) {
+          file.content = codeTextarea.value;
+          setMode(false);
+        }
+        
+        mdContent.innerHTML = marked.parse(file.content || '');
+        readViewer.classList.add('hidden');
+        editViewer.classList.add('hidden');
+        mdViewer.classList.remove('hidden');
+        
+        mdRenderIcon.setAttribute('data-lucide', 'code-2');
+        btnToggleMdRender.classList.add('bg-sky-700', 'text-white');
+        btnToggleMdRender.classList.remove('bg-sky-950', 'text-sky-300');
+        showToast("마크다운 렌더링 뷰로 전환");
+      } else {
+        mdViewer.classList.add('hidden');
+        if (!isEditMode) {
+          readViewer.classList.remove('hidden');
+          renderViewer();
+        } else {
+          editViewer.classList.remove('hidden');
+        }
+        mdRenderIcon.setAttribute('data-lucide', 'eye');
+        btnToggleMdRender.classList.remove('bg-sky-700', 'text-white');
+        btnToggleMdRender.classList.add('bg-sky-950', 'text-sky-300');
+        showToast("원문 보기로 전환");
+      }
+      lucide.createIcons();
+    }
+
+    function renderViewer() {
+      const file = getActiveFile();
+      const lang = detectPrismLang(file.name);
+      const lines = file.content.split('\n');
+      const searchTerm = searchInput.value;
+      searchResults = [];
+      currentSearchIdx = -1;
+
+      let html = '';
+      lines.forEach((lineText, idx) => {
+        const lineNum = idx + 1;
+        
+        let displayLine = escapeHtml(lineText);
+        if (lang && Prism && Prism.languages[lang]) {
+          try {
+            displayLine = Prism.highlight(lineText, Prism.languages[lang], lang);
+          } catch (e) {
+            displayLine = escapeHtml(lineText);
+          }
+        }
+
+        if (searchTerm.trim() !== '') {
+          const regex = new RegExp(`(${escapeRegex(searchTerm)})`, 'gi');
+          displayLine = displayLine.replace(regex, `<mark class="search-highlight" data-line="${lineNum}">$1</mark>`);
+        }
+
+        html += `
+          <div class="line-row" id="line-${lineNum}">
+            <div class="line-num-btn font-mono" data-line="${lineNum}" title="${lineNum}번 줄 터치 시 복사">
+              ${lineNum}
+            </div>
+            <div class="line-content font-mono">${displayLine || ' '}</div>
+          </div>
+        `;
+      });
+
+      codeLinesContainer.innerHTML = html;
+      applyFontSize();
+      updateMeta();
+
+      document.querySelectorAll('.line-num-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const lNum = parseInt(e.currentTarget.getAttribute('data-line'), 10);
+          const targetLine = lines[lNum - 1];
+          copyToClipboard(targetLine, `${lNum}번 줄이 복사되었습니다.`);
+          
+          const row = document.getElementById(`line-${lNum}`);
+          if (row) {
+            row.classList.add('bg-sky-500/20');
+            setTimeout(() => row.classList.remove('bg-sky-500/20'), 500);
+          }
+        });
+      });
+
+      if (searchTerm.trim() !== '') {
+        const marks = document.querySelectorAll('mark.search-highlight');
+        searchResults = Array.from(marks);
+        if (searchResults.length > 0) {
+          searchCount.classList.remove('hidden');
+          currentSearchIdx = 0;
+          updateSearchHighlight();
+        } else {
+          searchCount.classList.remove('hidden');
+          searchCount.textContent = '0/0';
+        }
+      } else {
+        searchCount.classList.add('hidden');
+      }
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function escapeRegex(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function updateSearchHighlight() {
+      if (searchResults.length === 0) return;
+      searchResults.forEach((el, i) => {
+        if (i === currentSearchIdx) {
+          el.classList.add('active');
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          el.classList.remove('active');
+        }
+      });
+      searchCount.textContent = `${currentSearchIdx + 1}/${searchResults.length}`;
+    }
+
+    function updateEditGutter() {
+      const text = codeTextarea.value;
+      const count = text.split('\n').length;
+      let html = '';
+      for (let i = 1; i <= count; i++) {
+        html += `<span class="edit-gutter-num">${i}</span>`;
+      }
+      editGutter.innerHTML = html;
+      applyFontSize();
+    }
+
+    codeTextarea.addEventListener('scroll', () => {
+      editGutter.scrollTop = codeTextarea.scrollTop;
+    });
+
+    function setMode(edit) {
+      const file = getActiveFile();
+      if (isMdRendered) toggleMarkdownView(false);
+
+      const savedScrollTop = readViewer.scrollTop;
+      const estimatedLineHeight = Math.round(currentFontSize * 1.45) || 19;
+      const centerLine = Math.max(0, Math.floor((savedScrollTop + 100) / estimatedLineHeight));
+
+      isEditMode = edit;
+      if (isEditMode) {
+        codeTextarea.value = file.content;
+        updateEditGutter();
+
+        readViewer.classList.add('hidden');
+        mdViewer.classList.add('hidden');
+        editViewer.classList.remove('hidden');
+        
+        modeIcon.setAttribute('data-lucide', 'check');
+        btnToggleMode.className = "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/50 p-1.5 rounded transition flex items-center justify-center shrink-0";
+        
+        mainNav.classList.remove('border-app-border');
+        mainNav.classList.add('border-emerald-500/60', 'bg-emerald-950/20');
+
+        const lines = file.content.split('\n');
+        let targetPos = 0;
+        for (let i = 0; i < Math.min(centerLine, lines.length); i++) {
+          targetPos += lines[i].length + 1;
+        }
+        
+        codeTextarea.setSelectionRange(targetPos, targetPos);
+        codeTextarea.scrollTop = savedScrollTop;
+        editGutter.scrollTop = savedScrollTop;
+        codeTextarea.focus();
+        showToast("수정 모드로 전환되었습니다.");
+      } else {
+        file.content = codeTextarea.value;
+        const currentEditScroll = codeTextarea.scrollTop;
+
+        renderViewer();
+        editViewer.classList.add('hidden');
+        mdViewer.classList.add('hidden');
+        readViewer.classList.remove('hidden');
+
+        readViewer.scrollTop = currentEditScroll;
+        
+        modeIcon.setAttribute('data-lucide', 'edit-3');
+        btnToggleMode.className = "bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/40 p-1.5 rounded transition flex items-center justify-center shrink-0";
+        
+        mainNav.classList.remove('border-emerald-500/60', 'bg-emerald-950/20');
+        mainNav.classList.add('border-app-border');
+
+        saveToStorage();
+        showToast("읽기 모드로 전환되었습니다.");
+      }
+      lucide.createIcons();
+    }
+
+    function applyFontSize() {
+      fontSizeDisplay.textContent = currentFontSize;
+      readViewer.style.fontSize = `${currentFontSize}px`;
+      codeTextarea.style.fontSize = `${currentFontSize}px`;
+      const lineHeights = Math.round(currentFontSize * 1.45);
+      codeTextarea.style.lineHeight = `${lineHeights}px`;
+
+      document.querySelectorAll('.line-row').forEach(row => {
+        row.style.minHeight = `${lineHeights}px`;
+        row.style.lineHeight = `${lineHeights}px`;
+      });
+      document.querySelectorAll('.line-num-btn').forEach(btn => {
+        btn.style.fontSize = `${Math.max(10, currentFontSize - 3)}px`;
+      });
+      document.querySelectorAll('.edit-gutter-num').forEach(num => {
+        num.style.height = `${lineHeights}px`;
+        num.style.lineHeight = `${lineHeights}px`;
+        num.style.fontSize = `${Math.max(10, currentFontSize - 3)}px`;
+      });
+    }
+
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const newFileName = file.name || "cloud-file.txt";
+      const isMd = newFileName.toLowerCase().endsWith('.md') || newFileName.toLowerCase().endsWith('.markdown');
+
+      try {
+        let textContent = null;
+        if (typeof file.text === 'function') {
+          try {
+            textContent = await file.text();
+          } catch (textErr) {
+            console.warn("file.text() 실패, fallback 시도", textErr);
+          }
+        }
+
+        if (textContent === null) {
+          textContent = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (event) => resolve(event.target.result);
+            reader.onerror = (err) => reject(err);
+            reader.readAsText(file, 'utf-8');
+          });
+        }
+
+        const loadedText = textContent !== null ? textContent : "";
+        
+        const newTab = {
+          id: 'tab_' + Date.now(),
+          name: newFileName,
+          content: loadedText,
+          undoStack: [loadedText],
+          redoStack: []
+        };
+        openFiles.push(newTab);
+        activeFileId = newTab.id;
+
+        renderTabs();
+        updateUndoRedoButtons();
+        updateMeta();
+        saveToStorage();
+        
+        if (isMd) {
+          toggleMarkdownView(true);
+        } else {
+          toggleMarkdownView(false);
+          if (isEditMode) {
+            codeTextarea.value = loadedText;
+          } else {
+            renderViewer();
+          }
+        }
+        showToast(`'${newFileName}' 탭으로 열었습니다!`);
+      } catch (err) {
+        console.error("파일 로드 에러:", err);
+        showToast("파일을 열지 못했습니다.");
+      } finally {
+        fileInput.value = '';
+      }
+    });
+
+    searchInput.addEventListener('input', () => {
+      if (isEditMode) getActiveFile().content = codeTextarea.value;
+      renderViewer();
+    });
+
+    btnNextMatch.addEventListener('click', () => {
+      if (searchResults.length > 0) {
+        currentSearchIdx = (currentSearchIdx + 1) % searchResults.length;
+        updateSearchHighlight();
+      }
+    });
+
+    btnPrevMatch.addEventListener('click', () => {
+      if (searchResults.length > 0) {
+        currentSearchIdx = (currentSearchIdx - 1 + searchResults.length) % searchResults.length;
+        updateSearchHighlight();
+      }
+    });
+
+    btnFontInc.addEventListener('click', () => {
+      if (currentFontSize < 24) {
+        currentFontSize += 1;
+        applyFontSize();
+      }
+    });
+    btnFontDec.addEventListener('click', () => {
+      if (currentFontSize > 10) {
+        currentFontSize -= 1;
+        applyFontSize();
+      }
+    });
+
+    btnToggleWrap.addEventListener('click', () => {
+      isWrapOn = !isWrapOn;
+      if (isWrapOn) {
+        readViewer.classList.remove('wrap-off');
+        readViewer.classList.add('wrap-on');
+        codeTextarea.classList.remove('whitespace-pre');
+        codeTextarea.classList.add('whitespace-pre-wrap');
+        showToast("자동 줄바꿈 켜짐");
+      } else {
+        readViewer.classList.remove('wrap-on');
+        readViewer.classList.add('wrap-off');
+        codeTextarea.classList.remove('whitespace-pre-wrap');
+        codeTextarea.classList.add('whitespace-pre');
+        showToast("가로 스크롤 모드 (줄바꿈 꺼짐)");
+      }
+    });
+
+    codeTextarea.addEventListener('input', () => {
+      updateEditGutter();
+      if (isHistoryAction) return;
+      clearTimeout(historyDebounceTimer);
+      historyDebounceTimer = setTimeout(() => {
+        recordHistory(codeTextarea.value);
+      }, 400);
+    });
+
+    btnUndo.addEventListener('click', () => {
+      const file = getActiveFile();
+      if (file.undoStack.length <= 1) return;
+      if (!isEditMode) setMode(true);
+
+      isHistoryAction = true;
+      const current = file.undoStack.pop();
+      file.redoStack.push(current);
+      const prev = file.undoStack[file.undoStack.length - 1];
+
+      codeTextarea.value = prev;
+      file.content = prev;
+      updateEditGutter();
+      updateUndoRedoButtons();
+      saveToStorage();
+      showToast("실행 취소 (Undo)");
+
+      setTimeout(() => isHistoryAction = false, 50);
+    });
+
+    btnRedo.addEventListener('click', () => {
+      const file = getActiveFile();
+      if (file.redoStack.length === 0) return;
+      if (!isEditMode) setMode(true);
+
+      isHistoryAction = true;
+      const next = file.redoStack.pop();
+      file.undoStack.push(next);
+
+      codeTextarea.value = next;
+      file.content = next;
+      updateEditGutter();
+      updateUndoRedoButtons();
+      saveToStorage();
+      showToast("다시 실행 (Redo)");
+
+      setTimeout(() => isHistoryAction = false, 50);
+    });
+
+    btnCursorHome.addEventListener('click', () => {
+      if (!isEditMode) setMode(true);
+      const val = codeTextarea.value;
+      const pos = codeTextarea.selectionStart;
+      const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+      codeTextarea.setSelectionRange(lineStart, lineStart);
+      codeTextarea.focus();
+    });
+
+    btnCursorEnd.addEventListener('click', () => {
+      if (!isEditMode) setMode(true);
+      const val = codeTextarea.value;
+      const pos = codeTextarea.selectionStart;
+      let lineEnd = val.indexOf('\n', pos);
+      if (lineEnd === -1) lineEnd = val.length;
+      codeTextarea.setSelectionRange(lineEnd, lineEnd);
+      codeTextarea.focus();
+    });
+
+    btnCursorLeft.addEventListener('click', () => {
+      if (!isEditMode) setMode(true);
+      const pos = Math.max(0, codeTextarea.selectionStart - 1);
+      codeTextarea.setSelectionRange(pos, pos);
+      codeTextarea.focus();
+    });
+
+    btnCursorRight.addEventListener('click', () => {
+      if (!isEditMode) setMode(true);
+      const pos = Math.min(codeTextarea.value.length, codeTextarea.selectionStart + 1);
+      codeTextarea.setSelectionRange(pos, pos);
+      codeTextarea.focus();
+    });
+
+    function executeDownload() {
+      const file = getActiveFile();
+      const textToSave = isEditMode ? codeTextarea.value : file.content;
+      const blob = new Blob([textToSave], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name || 'document.txt';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`'${a.download}' 다운로드 완료!`);
+    }
+
+    btnDownload.addEventListener('click', () => {
+      if (isEditMode) getActiveFile().content = codeTextarea.value;
+      executeDownload();
+    });
+
+    btnToggleMode.addEventListener('click', () => setMode(!isEditMode));
+    btnToggleMdRender.addEventListener('click', () => toggleMarkdownView());
+
+    btnCopyAll.addEventListener('click', () => {
+      const file = getActiveFile();
+      const textToCopy = isEditMode ? codeTextarea.value : file.content;
+      copyToClipboard(textToCopy, "전체 내용이 복사되었습니다!");
+    });
+
+    btnQuickPaste.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            insertTextToEditor(text);
+            return;
+          }
+        }
+        openPasteModal();
+      } catch (err) {
+        openPasteModal();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      renderTabs();
+      updateMeta();
+      updateUndoRedoButtons();
+      
+      const file = getActiveFile();
+      const isMd = file.name.toLowerCase().endsWith('.md') || file.name.toLowerCase().endsWith('.markdown');
+      if (isMd) {
+        toggleMarkdownView(true);
+      } else {
+        renderViewer();
+      }
+    });
+  </script>
+</body>
+</html>
